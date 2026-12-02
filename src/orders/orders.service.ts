@@ -25,9 +25,9 @@ export class OrdersService implements OnModuleInit {
     this.logger.log('Сервіс замовлень успішно підключено до білінгу та каталогу.');
   }
 
-  createOrder(dto: CreateOrderDto, requestId?: string): OrderEntity {
+  async createOrder(dto: CreateOrderDto, requestId?: string): Promise<OrderEntity> {
     // findOne кидає NotFoundException, якщо товару немає в каталозі
-    const product = this.materialsService.findOne(dto.productId);
+    const product = await this.materialsService.findOne(dto.productId);
 
     const subtotal = round2(product.price * dto.quantity);
     const taxAmount = this.feeCalculator.calculateTax(subtotal);

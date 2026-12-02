@@ -1,6 +1,7 @@
-import { randomUUID } from 'node:crypto';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 import { SlugService } from '../shared/slug/slug.service.js';
 import type { CreateMaterialDto } from './dto/create-material.dto.js';
 import type { UpdateMaterialDto } from './dto/update-material.dto.js';
@@ -9,62 +10,79 @@ import { MaterialEntity } from './entities/material.entity.js';
 @Injectable()
 export class MaterialsService implements OnModuleInit {
   private readonly logger = new Logger(MaterialsService.name);
-  private items: MaterialEntity[] = [];
 
-  constructor(private readonly slugService: SlugService) {}
+  constructor(
+    @InjectRepository(MaterialEntity)
+    private readonly repository: Repository<MaterialEntity>,
+    private readonly slugService: SlugService,
+  ) {}
 
-  // Викликається, коли модуль повністю ініціалізовано: наповнюємо сховище стартовими даними
-  onModuleInit(): void {
-    this.items.push(
-      this.build('1', {
+  // Викликається, коли модуль повністю ініціалізовано: наповнюємо порожню БД стартовими даними
+  async onModuleInit(): Promise<void> {
+    const existing = await this.repository.count();
+    if (existing > 0) {
+      return;
+    }
+
+    const seeds = [
+      {
         title: 'Цемент М500',
         price: 9,
         unitOfMeasure: 'kg',
         weightPerUnitKg: 1,
         isHeavyCargo: false,
-      }),
-      this.build('2', {
+      },
+      {
         title: 'Пісок річковий',
         price: 650,
         unitOfMeasure: 'm3',
         weightPerUnitKg: 1600,
         isHeavyCargo: true,
+      },
+    ] as const;
+
+    const entities = seeds.map((seed) =>
+      this.repository.create({
+        ...seed,
+        slug: this.slugService.generateSlug(seed.title),
       }),
     );
+    await this.repository.save(entities);
     this.logger.log('Ініціалізація модуля завершена. Завантажено початкові тестові дані.');
   }
 
-  findAll(search?: string, limit?: number): MaterialEntity[] {
-    let result = this.items;
+  async findAll(search?: string, limit?: number): Promise<MaterialEntity[]> {
+    const items = await this.repository.find({ order: { createdAt: 'ASC' } });
 
-    if (search) {
-      const query = search.toLowerCase();
-      result = result.filter((item) => item.title.toLowerCase().includes(query));
-    }
+    const filtered = search
+      ? items.filter((item) => item.title.toLowerCase().includes(search.toLowerCase()))
+      : items;
 
-    if (limit !== undefined) {
-      result = result.slice(0, limit);
-    }
-
-    return result;
+    return limit !== undefined ? filtered.slice(0, limit) : filtered;
   }
 
-  findOne(id: string): MaterialEntity {
-    const item = this.items.find((material) => material.id === id);
+  async findOne(id: string): Promise<MaterialEntity> {
+    const item = await this.repository.findOneBy({ id });
     if (!item) {
       throw new NotFoundException(`Сутність з ID ${id} не знайдена`);
     }
     return item;
   }
 
-  create(dto: CreateMaterialDto): MaterialEntity {
-    const item = this.build(randomUUID(), dto);
-    this.items.push(item);
-    return item;
+  async create(dto: CreateMaterialDto): Promise<MaterialEntity> {
+    const item = this.repository.create({
+      title: dto.title,
+      price: dto.price,
+      unitOfMeasure: dto.unitOfMeasure,
+      weightPerUnitKg: dto.weightPerUnitKg,
+      isHeavyCargo: dto.isHeavyCargo,
+      slug: this.slugService.generateSlug(dto.title),
+    });
+    return this.repository.save(item);
   }
 
-  update(id: string, dto: UpdateMaterialDto): MaterialEntity {
-    const item = this.findOne(id);
+  async update(id: string, dto: UpdateMaterialDto): Promise<MaterialEntity> {
+    const item = await this.findOne(id);
 
     // оновлюємо лише передані поля, id не чіпаємо
     if (dto.title !== undefined) {
@@ -75,27 +93,12 @@ export class MaterialsService implements OnModuleInit {
     if (dto.unitOfMeasure !== undefined) item.unitOfMeasure = dto.unitOfMeasure;
     if (dto.weightPerUnitKg !== undefined) item.weightPerUnitKg = dto.weightPerUnitKg;
     if (dto.isHeavyCargo !== undefined) item.isHeavyCargo = dto.isHeavyCargo;
-    return item;
+
+    return this.repository.save(item);
   }
 
-  remove(id: string): void {
-    const index = this.items.findIndex((material) => material.id === id);
-    if (index === -1) {
-      throw new NotFoundException(`Сутність з ID ${id} не знайдена`);
-    }
-    this.items.splice(index, 1);
-  }
-
-  private build(id: string, dto: CreateMaterialDto): MaterialEntity {
-    const title = dto.title;
-    return {
-      id,
-      title,
-      slug: this.slugService.generateSlug(title),
-      price: dto.price,
-      unitOfMeasure: dto.unitOfMeasure,
-      weightPerUnitKg: dto.weightPerUnitKg,
-      isHeavyCargo: dto.isHeavyCargo,
-    };
+  async remove(id: string): Promise<void> {
+    const item = await this.findOne(id);
+    await this.repository.remove(item);
   }
 }

@@ -1,55 +1,75 @@
-# Практична робота № 6
+# Практична робота № 11
 
-**Тема:** Валідація вхідних даних та обробка запитів у NestJS (Request Pipeline)
+**Тема:** Автоматизоване тестування та документування API
 
 **Виконав:** Дурицький М.М., група КН-43
 
-**Варіант:** 6 (будівельні матеріали, ресурс `/materials`)
+**Варіант:** 6 — Будівельні матеріали (`MaterialsService`, `MaterialsController`, тег Swagger «Будівельні матеріали»)
 
-## Опис
+---
 
-До REST API каталогу будівельних матеріалів (практичні роботи № 4 і № 5) додано захист та обробку запитів на всіх етапах конвеєра NestJS:
+## Мета роботи
 
-- валідація DTO через `class-validator` та глобальний `ValidationPipe`;
-- власний пайп `TrimPipe` для очищення рядків;
-- `HttpLoggingMiddleware` для логування запитів;
-- глобальний `GlobalExceptionFilter` з єдиним форматом помилок;
-- глобальний `TimingInterceptor`, що додає заголовок `X-Response-Time`.
+- Покрити ключову бізнес-логіку сервісу модульними тестами з мокуванням репозиторію TypeORM.
+- Протестувати контролер окремо від сервісу, підмінивши провайдер сервісу mock-об'єктом.
+- Зібрати звіт покриття коду тестами та проаналізувати його.
+- Налаштувати автоматичну генерацію інтерактивної документації OpenAPI/Swagger.
+- Описати DTO та маршрути декораторами `@nestjs/swagger`, додати Bearer JWT-авторизацію і перевірити кнопку **Authorize**.
 
-Правила валідації за варіантом 6:
+Робота виконана на базі застосунку онлайн-магазину будівельних матеріалів (практичні роботи № 4–6). У межах цієї роботи сховище даних переведено з масиву в пам'яті на репозиторій TypeORM, додано модуль авторизації, тести та Swagger.
 
-| Поле | Правила |
-|------|---------|
-| `title` | `@IsString()`, `@IsNotEmpty()`, `@MaxLength(100)` |
-| `price` | `@IsNumber()`, `@IsPositive()` |
-| `unitOfMeasure` | `@IsEnum(...)`, допустимі значення `kg`, `m2`, `m3` |
-| `weightPerUnitKg` | `@IsNumber()`, `@IsPositive()` |
-| `isHeavyCargo` | `@IsBoolean()` |
+---
 
-## Середовище
+## Короткий опис виконаного
 
-- Windows, PowerShell
-- Node.js v22.23.3, npm
-- NestJS 12 (ESM), `class-validator`, `class-transformer`
-- Visual Studio Code + REST Client (для `requests.http`)
+| Рівень | Що зроблено |
+|---|---|
+| 1 | `materials.service.spec.ts`: mock-репозиторій (`create`, `save`, `findOneBy`, `find`, `remove`, `count`), тести створення, пошуку за ID, `NotFoundException`. Swagger підключено в `main.ts` за адресою `/api/docs`, контролер розмічено `@ApiTags()` та `@ApiOperation()`. |
+| 2 | `materials.controller.spec.ts`: mock-сервіс, перевірка делегування `create`, `findAll`, `findOne`, `update`, `remove`. Усі поля DTO описано `@ApiProperty()`/`@ApiPropertyOptional()`, усі маршрути — `@ApiResponse()`. Додано `.addBearerAuth()`, `@ApiBearerAuth()`, JWT-логін і гард. Зібрано coverage-звіт. |
 
-## Структура змін
+---
 
-```
+## Технології
+
+- Node.js 22, NestJS 12 (ESM), TypeScript 6
+- TypeORM 1.1 + `better-sqlite3` (для навчального запуску; конфігурацію легко замінити на PostgreSQL)
+- `class-validator`, `class-transformer`
+- `@nestjs/swagger` 12, `swagger-ui-express`
+- `@nestjs/jwt` + власний `JwtAuthGuard` (без passport)
+- Jest 29 + `@swc/jest` (ESM-режим)
+
+> **Чому Jest запускається з `--experimental-vm-modules`?** NestJS 12 є ESM-only (`"type": "module"`), тому Jest працює в ESM-режимі, а TypeScript трансформується через `@swc/jest` з увімкненими `legacyDecorator` і `decoratorMetadata` (без метаданих декораторів Nest DI не працює). Це вже налаштовано в `jest.config.cjs` і `package.json`.
+
+---
+
+## Структура проєкту
+
+```text
 src/
-├── main.ts                                   - глобальні пайпи, фільтр, інтерцептор
-├── app.module.ts                             - реєстрація middleware (NestModule.configure)
-├── common/
-│   ├── pipes/trim.pipe.ts                    - TrimPipe
-│   ├── middleware/http-logger.middleware.ts  - HttpLoggingMiddleware
-│   ├── filters/http-exception.filter.ts      - GlobalExceptionFilter
-│   └── interceptors/timing.interceptor.ts    - TimingInterceptor
-├── materials/dto/
-│   ├── create-material.dto.ts                - правила валідації
-│   ├── update-material.dto.ts                - ті самі правила + @IsOptional()
-│   └── query-materials.dto.ts                - search, limit (перетворення в число)
-└── orders/dto/create-order.dto.ts            - валідація замовлення
+├── auth/
+│   ├── auth.controller.ts        - POST /auth/login
+│   ├── auth.module.ts            - JwtModule (global)
+│   ├── auth.service.ts           - перевірка admin/admin123 і видача JWT
+│   ├── jwt-auth.guard.ts         - перевірка Authorization: Bearer <token>
+│   └── dto/login.dto.ts
+├── materials/
+│   ├── dto/
+│   │   ├── create-material.dto.ts
+│   │   ├── update-material.dto.ts
+│   │   └── query-materials.dto.ts
+│   ├── entities/material.entity.ts
+│   ├── materials.controller.ts
+│   ├── materials.controller.spec.ts   ← Рівень 2
+│   ├── materials.module.ts
+│   ├── materials.service.ts
+│   └── materials.service.spec.ts      ← Рівень 1
+├── app.module.ts                 - TypeOrmModule.forRoot + AuthModule
+└── main.ts                       - ValidationPipe, Swagger, /api/docs
+jest.config.cjs                   - Jest + SWC + coverage
+test/jest.setup.ts                - reflect-metadata
 ```
+
+---
 
 ## Запуск
 
@@ -58,172 +78,304 @@ npm install --legacy-peer-deps
 npm run start:dev
 ```
 
-Запити виконуються з файлу `requests.http` (REST Client у VS Code) на `http://localhost:3000`.
+- API: `http://localhost:3000`
+- Swagger UI: `http://localhost:3000/api/docs`
+- OpenAPI JSON: `http://localhost:3000/api/docs-json`
+- Логін адміністратора за замовчуванням: `admin` / `admin123`
+  (перевизначається змінними середовища `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `JWT_SECRET`)
+
+Тести та покриття:
+
+```powershell
+npm test          # 18 unit-тестів
+npm run test:cov  # coverage/lcov-report/index.html
+```
 
 ---
 
-## Рівень 1. Валідація DTO та глобальний ValidationPipe
+## Рівень 1. Базовий
 
-**Встановлення пакетів:**
+### 1.1. Модульне тестування сервісу
 
-```powershell
-npm install class-validator class-transformer --legacy-peer-deps
+Сервіс переведено на репозиторій TypeORM:
+
+```ts
+@Injectable()
+export class MaterialsService implements OnModuleInit {
+  constructor(
+    @InjectRepository(MaterialEntity)
+    private readonly repository: Repository<MaterialEntity>,
+    private readonly slugService: SlugService,
+  ) {}
+
+  async create(dto: CreateMaterialDto): Promise<MaterialEntity> {
+    const item = this.repository.create({
+      ...dto,
+      slug: this.slugService.generateSlug(dto.title),
+    });
+    return this.repository.save(item);
+  }
+
+  async findOne(id: string): Promise<MaterialEntity> {
+    const item = await this.repository.findOneBy({ id });
+    if (!item) {
+      throw new NotFoundException(`Сутність з ID ${id} не знайдена`);
+    }
+    return item;
+  }
+}
 ```
 
-**DTO** (`create-material.dto.ts`) описано декораторами `class-validator`:
+Тестовий модуль підміняє реальний репозиторій об'єктом із `jest.fn()`:
+
+```ts
+mockRepo = {
+  create: jest.fn((dto) => dto),
+  save: jest.fn((item) => Promise.resolve(item)),
+  find: jest.fn(),
+  findOneBy: jest.fn(),
+  remove: jest.fn(),
+  count: jest.fn(() => Promise.resolve(0)),
+};
+
+const module = await Test.createTestingModule({
+  providers: [
+    MaterialsService,
+    SlugService,
+    {
+      provide: getRepositoryToken(MaterialEntity),
+      useValue: mockRepo,
+    },
+  ],
+}).compile();
+```
+
+Перевірені сценарії:
+
+| № | Тест | Очікування |
+|---|---|---|
+| 1 | сервіс створюється | `service` визначений |
+| 2 | успішне створення матеріалу | повертається об'єкт із `id`, `slug`; `mockRepo.save` викликано 1 раз |
+| 3 | пошук за коректним ID | повертається знайдений матеріал, `findOneBy({ id })` |
+| 4 | пошук за неіснуючим ID | `NotFoundException` |
+| 5 | пошук + `limit` | фільтрація за назвою і обрізання списку |
+| 6 | список без параметрів | повертаються всі записи |
+| 7 | оновлення всіх полів | змінені `price`, `unitOfMeasure`, `weightPerUnitKg`, `isHeavyCargo` |
+| 8 | оновлення назви | перегенеровано `slug` (`tsement-m600`) |
+| 9 | видалення наявного запису | `repository.remove` викликано зі знайденим об'єктом |
+| 10 | видалення неіснуючого запису | `NotFoundException` |
+| 11 | ініціалізація порожньої БД | стартові дані збережено |
+| 12 | ініціалізація непорожньої БД | повторного запису немає |
+
+### 1.2. Базова інтеграція Swagger
+
+```ts
+const swaggerConfig = new DocumentBuilder()
+  .setTitle('BuildMart API — Будівельні матеріали')
+  .setDescription(
+    'Технічна документація REST API онлайн-магазину будівельних матеріалів (варіант 6). ' +
+      'Адмінські маршрути захищені Bearer JWT: отримайте токен через POST /auth/login.',
+  )
+  .setVersion('1.0')
+  .addTag('Будівельні матеріали', 'Каталог будівельних матеріалів')
+  .addBearerAuth()
+  .build();
+
+const document = SwaggerModule.createDocument(app, swaggerConfig);
+SwaggerModule.setup('api/docs', app, document, {
+  jsonDocumentUrl: 'api/docs-json',
+});
+```
+
+Контролер розмічено `@ApiTags('Будівельні матеріали')`, а кожен метод — `@ApiOperation({ summary: ... })`.
+
+![Swagger UI — загальний вигляд](screenshots/p11_01_swagger_overview.jpeg)
+
+---
+
+## Рівень 2. Середній
+
+### 2.1. Модульне тестування контролера
+
+У тестовому модулі реальний `MaterialsService` замінено mock-об'єктом, а JWT-гард — дозвільним mock'ом (у модульному тесті перевіряється лише делегування):
+
+```ts
+const module = await Test.createTestingModule({
+  controllers: [MaterialsController],
+  providers: [
+    { provide: MaterialsService, useValue: mockService },
+    { provide: RequestIdService, useValue: { id: 'test-req' } },
+  ],
+})
+  .overrideGuard(JwtAuthGuard)
+  .useValue({ canActivate: () => true })
+  .compile();
+```
+
+Перевірено:
+
+- `findAll()` передає `search` і `limit` у сервіс;
+- `findOne()` викликає `service.findOne(id)`;
+- `create()` делегує DTO у `service.create(dto)`;
+- `update()` делегує `id` і DTO у `service.update(id, dto)`;
+- `remove()` делегує `id` у `service.remove(id)`.
+
+### 2.2. Документування DTO та авторизації
+
+Усі поля `CreateMaterialDto`, `UpdateMaterialDto` і `QueryMaterialsDto` описані декораторами з `description`, `example` та обмеженнями:
 
 ```ts
 export class CreateMaterialDto {
+  @ApiProperty({
+    description: 'Назва будівельного матеріалу',
+    example: 'Цемент М500',
+    maxLength: 100,
+  })
   @IsString()
   @IsNotEmpty()
   @MaxLength(100)
   readonly title: string;
 
+  @ApiProperty({ description: 'Ціна за одиницю виміру, грн', example: 2200, minimum: 0.01 })
   @IsNumber()
   @IsPositive()
   readonly price: number;
 
+  @ApiProperty({
+    description: 'Одиниця виміру: kg — кілограм, m2 — квадратний метр, m3 — кубічний метр',
+    enum: UnitOfMeasures,
+    example: 'm3',
+  })
   @IsEnum(UnitOfMeasures)
   readonly unitOfMeasure: UnitOfMeasure;
-
-  @IsNumber()
-  @IsPositive()
-  readonly weightPerUnitKg: number;
-
-  @IsBoolean()
-  readonly isHeavyCargo: boolean;
+  // ...
 }
 ```
 
-`UpdateMaterialDto` має ті самі правила, але перед кожним полем додано `@IsOptional()`, тому `PATCH` приймає будь-яку підмножину полів.
+Коди відповідей описано для кожного маршруту:
 
-Для `@IsEnum` замість масиву `['kg', 'm2', 'm3']` використано об'єкт-перерахування `UnitOfMeasures = { Kg: 'kg', M2: 'm2', M3: 'm3' } as const`. Правило працює однаково, але з масивом `class-validator` виводить у повідомленні порожній список допустимих значень, а з об'єктом `must be one of the following values: kg, m2, m3`.
+| Маршрут | `@ApiResponse` |
+|---|---|
+| `GET /materials` | `200` (список), `400` (некоректні query-параметри) |
+| `GET /materials/:id` | `200` (матеріал), `404` (не знайдено) |
+| `POST /materials` | `201`, `400`, `401`, `403` |
+| `PATCH /materials/:id` | `200`, `400`, `401`, `403`, `404` |
+| `DELETE /materials/:id` | `204`, `401`, `403`, `404` |
+| `POST /auth/login` | `200`, `400`, `401` |
 
-**Глобальний `ValidationPipe`** у `main.ts`:
-
-```ts
-app.useGlobalPipes(
-  new TrimPipe(),
-  new ValidationPipe({
-    whitelist: true,            // прибирає властивості без декораторів
-    forbidNonWhitelisted: true, // замість мовчазного прибирання повертає 400
-    transform: true,            // перетворює дані на екземпляри DTO / типи
-  }),
-);
-```
-
-Оскільки пайп глобальний і діє на всі DTO, декоратори `class-validator` додано і до `CreateOrderDto` (інакше `forbidNonWhitelisted` відхиляв би всі його поля). Ручну перевірку з сервісів прибрано: тепер вона виконується на рівні DTO.
-
-**Query-параметри** описано окремим класом `QueryMaterialsDto` (`search`, `limit`). Для `limit` використано `@Type(() => Number)` з `class-transformer`, `@IsInt()` та `@Min(1)`, тому рядок `"5"` з адреси стає числом `5`.
-
----
-
-## Рівень 2. TrimPipe та Middleware
-
-**`TrimPipe`** (`implements PipeTransform`): рекурсивно обходить рядки, масиви та прості об'єкти й викликає `.trim()`. Інші значення повертає без змін. Пайп зареєстровано першим, тому `ValidationPipe` отримує вже очищені дані.
+Адмінські маршрути захищені гардом і позначені `@ApiBearerAuth()`:
 
 ```ts
-transform(value: unknown, _metadata: ArgumentMetadata): unknown {
-  return trimDeep(value);
+@Post()
+@UseGuards(JwtAuthGuard)
+@ApiBearerAuth()
+@ApiOperation({ summary: 'Створити новий будівельний матеріал (потрібен JWT)' })
+@ApiResponse({ status: 201, description: 'Матеріал успішно створено', type: MaterialEntity })
+@ApiResponse({ status: 400, description: 'Помилка валідації вхідних даних' })
+@ApiResponse({ status: 401, description: 'Відсутній або недійсний Bearer-токен' })
+create(@Body() createDto: CreateMaterialDto) {
+  return this.materialsService.create(createDto);
 }
 ```
 
-**`HttpLoggingMiddleware`** (`implements NestMiddleware`): у `use(req, res, next)` запам'ятовує час початку, а в події `res.on('finish', ...)` виводить рядок у форматі `[HTTP] METHOD URL STATUS +Nms [IP]`. Підключено в `AppModule` через `NestModule.configure()`:
-
-```ts
-configure(consumer: MiddlewareConsumer): void {
-  consumer.apply(HttpLoggingMiddleware).forRoutes('*');
-}
-```
-
----
-
-## Рівень 3. Exception Filter та Interceptor
-
-**`GlobalExceptionFilter`** (`@Catch(HttpException)`) перехоплює всі HTTP-виключення (у тому числі помилки валідації та `NotFoundException`) і повертає єдиний формат:
+Токен видає `POST /auth/login`:
 
 ```json
-{
-  "success": false,
-  "statusCode": 400,
-  "timestamp": "2026-11-05T21:52:24.448Z",
-  "path": "/materials",
-  "method": "POST",
-  "error": "Bad Request",
-  "message": ["property hackerField should not exist"]
-}
+{ "username": "admin", "password": "admin123" }
 ```
 
-Через `host.switchToHttp()` фільтр отримує `Request` та `Response` Express (`getRequest()`, `getResponse()`).
+У відповідь приходить `access_token`, який вставляється у кнопку **Authorize** (схема `bearer`).
 
-**`TimingInterceptor`** (`implements NestInterceptor`) фіксує час початку, а після виконання через оператор `tap()` встановлює заголовок `X-Response-Time` і пише в лог `[TIMING] Маршрут METHOD URL виконано за Nms`. `tap()` лише спостерігає за потоком, тому тіло відповіді не змінюється. Колбек додано і для гілки помилки (`tap({ next, error })`), тому заголовок є також у відповідях зі статусом 400.
+![Swagger UI — діалог Authorize](screenshots/p11_02_swagger_authorize.jpeg)
 
-Глобальна реєстрація у `main.ts`:
+![Swagger UI — документація POST /materials](screenshots/p11_03_swagger_post.jpeg)
 
-```ts
-app.useGlobalFilters(new GlobalExceptionFilter());
-app.useGlobalInterceptors(new TimingInterceptor());
+На скріншоті видно приклад тіла запиту, згенерований із `@ApiProperty`, та описані відповіді `201`, `400`, `401`.
+
+### 2.3. Аналіз покриття коду
+
+```powershell
+npm run test:cov
 ```
+
+Фактичний результат:
+
+```text
+-------------------------|---------|----------|---------|---------|-------------------
+File                     | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s
+-------------------------|---------|----------|---------|---------|-------------------
+All files                |     100 |      100 |     100 |     100 |
+ materials.controller.ts |     100 |      100 |     100 |     100 |
+ materials.service.ts    |     100 |      100 |     100 |     100 |
+-------------------------|---------|----------|---------|---------|-------------------
+Test Suites: 2 passed, 2 total
+Tests:       18 passed, 18 total
+```
+
+HTML-звіт відкривається за адресою `coverage/lcov-report/index.html`.
+
+![HTML-звіт покриття](screenshots/p11_04_coverage.jpeg)
+
+> У звіті враховано ключову бізнес-логіку — сервіс і контролер (налаштовано в `collectCoverageFrom`). DTO та entity містять лише декоратори й описують схему даних, тому не додають змістовного покриття виконуваних гілок.
 
 ---
 
-## Результати тестування
+## Повний результат тестів
 
-### Запуск сервера
+```text
+> online-store@0.0.1 test
+> node --no-warnings --experimental-vm-modules node_modules/jest/bin/jest.js
 
-Компіляція без помилок (`Found 0 errors`), маршрути змаплені, сервер запущено.
+PASS src/materials/materials.service.spec.ts
+PASS src/materials/materials.controller.spec.ts
 
-![Запуск сервера](screenshots/p6_01_server_start.png)
-
-### Тести з умови
-
-![Тести 1-4](screenshots/p6_02_tests.png)
-
-![Тест 4 (продовження)](screenshots/p6_03_tests_limit.png)
-
-| Тест | Запит | Результат |
-|------|-------|-----------|
-| 1. Валідний | `POST /materials`, `title` із пробілами по краях | `201 Created`, `title` збережено як `Бетон М300` (TrimPipe), згенеровано `slug: beton-m300`, у відповіді заголовок `X-Response-Time` |
-| 2. Зайве поле | `POST /materials` з `hackerField` | `400 Bad Request`, `property hackerField should not exist` |
-| 3. Некоректні типи | `price: "дорого"`, `unitOfMeasure: "pcs"`, `weightPerUnitKg: -1`, `isHeavyCargo: "yes"` | `400`, список помилок по кожному полю, зокрема `unitOfMeasure must be one of the following values: kg, m2, m3` |
-| 4. Трансформація query | `GET /materials?limit=5` | `200 OK`, заголовки `X-Response-Time`, `X-API-Version`; у логах контролера `limit: 5, тип: number` |
-
-### Логи middleware та interceptor
-
-На кожен запит у консолі сервера з'являються два рядки: `[TIMING]` від інтерцептора та `[HTTP]` від middleware з методом, адресою, статусом і часом. Видно статуси 201, 400, 400 та 200, а також те, що `limit` у контролері має тип `number`.
-
-![Логи сервера](screenshots/p6_04_server_logs.png)
+Test Suites: 2 passed, 2 total
+Tests:       18 passed, 18 total
+Snapshots:   0 total
+Time:        4.173 s
+```
 
 ---
 
 ## Відповіді на контрольні питання
 
-**1. Черговість проходження запиту крізь Request Pipeline.**
-Запит приходить на HTTP-сервер (Express), потім виконуються: Middleware (глобальні, далі модульні), Guards, Interceptors (код до виклику обробника), Pipes (трансформація та валідація аргументів), сам обробник контролера, який викликає сервіс. Після цього відповідь повертається назад через Interceptors (код після обробника, наприклад `tap()`/`map()`). Якщо на будь-якому етапі після middleware виникло виключення, його перехоплюють Exception Filters, і саме фільтр формує відповідь клієнту.
+**1. Відмінності між Unit, Integration та E2E-тестами.**
+Unit-тест перевіряє один метод або клас в ізоляції, усі залежності підмінені mock'ами; він дуже швидкий і показує, де саме зламалася логіка. Інтеграційний тест перевіряє спільну роботу кількох реальних компонентів (наприклад, контролер + сервіс + репозиторій) і взаємодію між ними. E2E-тест проходить увесь конвеєр застосунку через HTTP: middleware, гарди, пайпи, контролер, сервіс, фільтри — і найточніше відтворює поведінку для користувача, але є найповільнішим.
 
-**2. Опції `whitelist` та `forbidNonWhitelisted`.**
-`whitelist: true` вилучає з вхідного об'єкта всі властивості, у яких немає декораторів валідації. `forbidNonWhitelisted: true` додатково замість мовчазного вилучення повертає помилку `400` з текстом `property X should not exist`. Разом вони захищають від Mass Assignment (over-posting): коли зловмисник додає до тіла запиту зайві поля (`isAdmin`, `id`, `role`), сподіваючись, що вони потраплять у модель.
+**2. Навіщо мокувати залежності сервісу.**
+Mock дозволяє перевіряти саме логіку сервісу, не залежачи від БД, мережі чи інших модулів. Тести стають швидкими, детермінованими й незалежними від середовища; можна легко відтворити рідкісні гілки (наприклад, `NotFoundException`) і перевірити факт виклику методів (`expect(mockRepo.save).toHaveBeenCalled()`).
 
-**3. Що робить `transform: true`?**
-Опція перетворює звичайний JSON-об'єкт на екземпляр класу DTO (через `class-transformer`) і перетворює примітивні значення з `@Param()` та `@Query()` на тип, вказаний у параметрі. Без неї пайп лише перевіряє дані й повертає оригінальний об'єкт. Значення з `@Query()` та `@Param()` лишаються рядками, бо адреса запиту це текст, і Nest не знає, який тип очікує обробник, доки його не вказано. У роботі для `limit` потрібен ще й `@Type(() => Number)`, бо в DTO-класі автоматичного перетворення за типом немає.
+**3. Що робить `Test.createTestingModule()` і навіщо `getRepositoryToken()`.**
+`Test.createTestingModule()` створює ізольований DI-контейнер для тесту: у ньому можна оголосити лише потрібні провайдери й замінити реальні залежності через `useValue`. Після `compile()` і `get()` тест отримує готовий екземпляр. `getRepositoryToken(MaterialEntity)` повертає DI-токен, під яким `@nestjs/typeorm` реєструє `Repository<MaterialEntity>`; передавши цей токен у `provide`, ми підміняємо реальний репозиторій mock-об'єктом.
 
-**4. Middleware проти Interceptor.**
-Middleware працює на рівні Express до маршрутизації, бачить лише `req`, `res`, `next` і нічого не знає про обробник, який виконається. Interceptor має `ExecutionContext` (знає контролер і метод), обгортає виклик обробника за допомогою RxJS і може виконати дії до та після нього, змінити відповідь, виміряти час, закешувати результат. Middleware обирають для низькорівневих завдань (логування запитів, CORS, парсинг cookie), Interceptor коли потрібен контекст обробника або обробка вихідної відповіді.
+**4. Фази шаблону AAA.**
+Arrange — підготовка даних, mock'ів і тестового модуля. Act — виклик методу, який тестується. Assert — перевірка результату та побічних ефектів (`expect`).
 
-**5. Інтерфейс `PipeTransform`.**
-Це контракт для пайпів: клас реалізує метод `transform(value, metadata)`, який перетворює або перевіряє аргумент і повертає значення (або кидає виключення). `value` це поточне значення аргументу, `metadata` це `ArgumentMetadata` з полями `type` (`body`, `query`, `param` або `custom`), `metatype` (клас/тип параметра) та `data` (ім'я параметра в декораторі).
+**5. Як `supertest` тестує HTTP без запуску реального порту.**
+`request(app.getHttpServer())` передає Express-обробник безпосередньо у supertest. Бібліотека сама створює тимчасовий HTTP-сервер на випадковому вільному порту (або працює з переданим обробником), виконує запит у межах тестового процесу й закриває його. Тому не потрібно викликати `app.listen(3000)` і займати фіксований порт.
 
-**6. Декоратор `@Catch(HttpException)` та `host.switchToHttp()`.**
-`@Catch(HttpException)` прив'язує фільтр до виключень цього класу та його нащадків (`NotFoundException`, `BadRequestException` тощо). Метод `catch(exception, host)` отримує виключення та `ArgumentsHost`. Виклик `host.switchToHttp()` повертає об'єкт для HTTP-контексту, у якому `getRequest<Request>()` та `getResponse<Response>()` дають об'єкти Express, і далі відповідь формується через `response.status(...).json(...)`.
+**6. Що таке Code Coverage і які показники він вимірює.**
+Це відсоток коду, який був виконаний під час тестів. `Statements` — частка виконаних інструкцій; `Branches` — частка пройдених гілок `if/else`, тернарних операторів, `switch`; `Functions` — частка викликаних функцій; `Lines` — частка виконаних рядків. Високе покриття не гарантує відсутності помилок, але показує, які ділянки коду тести взагалі не перевіряють.
 
-**7. `ValidationPipe`, `class-transformer` та `@ValidateNested()`.**
-`ValidationPipe` спочатку перетворює вхідний JSON на екземпляр класу через `plainToInstance` з `class-transformer`, а потім валідує його через `class-validator`. Для вкладених об'єктів у полі ставлять `@ValidateNested()` (для масивів `@ValidateNested({ each: true })`) і `@Type(() => ChildDto)`. Декоратор `@Type` підказує `class-transformer`, у який клас перетворити вкладений об'єкт; без нього вкладене значення лишається звичайним об'єктом, і декоратори вкладеного DTO не спрацьовують.
+**7. Що таке OpenAPI і які переваги дає Swagger UI.**
+OpenAPI — це стандарт опису REST API у форматі JSON/YAML: маршрути, параметри, схеми тіл, коди відповідей і схеми авторизації. Swagger UI будує з цієї специфікації інтерактивну сторінку: документація завжди відповідає коду, можна виконувати запити кнопкою **Try it out**, авторизуватися, а специфікацію можна використати для генерації клієнтів і перевірки контрактів.
 
-**8. Оператор RxJS `tap()` в інтерцепторі.**
-`tap()` призначений для побічних ефектів: він отримує кожне значення потоку, виконує задану дію (лог, вимір часу, встановлення заголовка) і передає те саме значення далі без змін. Тому в `next.handle().pipe(tap(...))` можна додати поведінку до вихідної відповіді, не чіпаючи її тіла, на відміну від оператора `map()`, який змінює дані.
+**8. Які декоратори `@nestjs/swagger` використовуються.**
+`@ApiTags()` — групує маршрути в розділі; `@ApiOperation()` — описує операцію; `@ApiResponse()` — описує код і схему відповіді; `@ApiProperty()` / `@ApiPropertyOptional()` — описують поля DTO та entity; `@ApiBearerAuth()` — позначає маршрут як захищений Bearer-токеном; `@ApiParam()` — описує path-параметр. Додатково використовуються `@ApiBody()`, `@ApiQuery()`, `@ApiHeader()`.
+
+**9. Навіщо багатоетапні Docker-збірки.**
+Перший етап (`builder`) містить компілятор і dev-залежності та збирає застосунок. У фінальний образ копіюються лише `dist` і production-залежності. Це дає менший розмір образу, меншу поверхню атаки (менше пакетів і вразливостей), швидше розгортання й оновлення та відтворювані збірки.
 
 ---
 
 ## Висновки
 
-Налаштовано глобальну валідацію вхідних даних (`ValidationPipe` із `whitelist`, `forbidNonWhitelisted`, `transform`) та описано правила DTO за варіантом 6 через `class-validator`. Додано власний `TrimPipe`, `HttpLoggingMiddleware`, `GlobalExceptionFilter` з єдиним форматом помилок та `TimingInterceptor`, що додає заголовок `X-Response-Time`. Усі чотири тести з умови пройдені: валідний запит створено з очищеною назвою, зайве поле та некоректні типи відхилені з повідомленнями `400`, `limit` у query перетворюється на число. Результати підтверджено запитами й логами сервера.
+У роботі покрито модульними тестами сервіс і контролер варіанта 6: перевірено створення, пошук, оновлення, видалення, обробку відсутнього запису та початкове наповнення БД. Завдяки мокуванню репозиторію тести не потребують реальної бази й виконуються швидко. Підключено Swagger UI з повним описом DTO, маршрутів і кодів відповідей, налаштовано Bearer JWT-авторизацію та перевірено кнопку **Authorize**. Звіт покриття показує 100% для ключової бізнес-логіки сервісу й контролера.
+
+---
+
+## Примітки
+
+- Для навчального запуску використано `better-sqlite3` у режимі `:memory:`. Щоб перейти на PostgreSQL, достатньо змінити конфігурацію `TypeOrmModule.forRoot()` у `src/app.module.ts`; код сервісу й тести не змінюються, бо працюють через абстракцію `Repository<MaterialEntity>`.
+- Детальний звіт попередньої практичної роботи № 6 збережено у файлі [`README_PR6.md`](README_PR6.md).
+- Для запуску Jest в ESM-режимі використовується `node --experimental-vm-modules`; це вже враховано в npm-скриптах.

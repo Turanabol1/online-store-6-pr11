@@ -1,19 +1,68 @@
 @baseUrl = http://localhost:3000
+@token = вставте-сюди-access_token-з-відповіді-логіна
 
-### Тест 1 (валідний): пробіли в назві мають зникнути (TrimPipe), 201 Created і заголовок X-Response-Time
+### 1. Логін адміністратора: отримуємо JWT (200 OK)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "password": "admin123"
+}
+
+### 2. Список матеріалів (200 OK)
+GET {{baseUrl}}/materials
+
+### 3. Пошук і ліміт: limit з рядка перетворюється на число (200 OK)
+GET {{baseUrl}}/materials?search=цемент&limit=5
+
+### 4. Некоректний limit (400 Bad Request)
+GET {{baseUrl}}/materials?limit=abc
+
+### 5. Неіснуючий матеріал (404 Not Found)
+GET {{baseUrl}}/materials/00000000-0000-0000-0000-000000000000
+
+### 6. Створення без токена (401 Unauthorized)
 POST {{baseUrl}}/materials
 Content-Type: application/json
 
 {
-  "title": "   Бетон М300   ",
-  "price": 2200,
-  "unitOfMeasure": "m3",
-  "weightPerUnitKg": 2400,
-  "isHeavyCargo": true
+  "title": "Цегла керамічна",
+  "price": 12,
+  "unitOfMeasure": "kg",
+  "weightPerUnitKg": 3.5,
+  "isHeavyCargo": false
 }
 
-### Тест 2 (заборонене поле): очікується 400 і "property hackerField should not exist"
+### 7. Створення з токеном (201 Created)
 POST {{baseUrl}}/materials
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "Цегла керамічна",
+  "price": 12,
+  "unitOfMeasure": "kg",
+  "weightPerUnitKg": 3.5,
+  "isHeavyCargo": false
+}
+
+### 8. Некоректні дані: від'ємна ціна та невідома одиниця виміру (400 Bad Request)
+POST {{baseUrl}}/materials
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "Цегла",
+  "price": -5,
+  "unitOfMeasure": "pcs",
+  "weightPerUnitKg": 3.5,
+  "isHeavyCargo": false
+}
+
+### 9. Зайве поле (400 Bad Request, forbidNonWhitelisted)
+POST {{baseUrl}}/materials
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
@@ -25,52 +74,25 @@ Content-Type: application/json
   "hackerField": "malicious"
 }
 
-### Тест 3 (некоректні типи): рядок замість числа, неправильна одиниця виміру, від'ємна вага
-POST {{baseUrl}}/materials
+### 10. Часткове оновлення (200 OK)
+PATCH {{baseUrl}}/materials/00000000-0000-0000-0000-000000000000
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
-  "title": "Цегла",
-  "price": "дорого",
-  "unitOfMeasure": "pcs",
-  "weightPerUnitKg": -1,
-  "isHeavyCargo": "yes"
+  "price": 2450
 }
 
-### Тест 4 (query-трансформація): limit=5 стає числом; у логах сервера "тип: number"
-GET {{baseUrl}}/materials?limit=5
+### 11. Видалення (204 No Content)
+DELETE {{baseUrl}}/materials/00000000-0000-0000-0000-000000000000
+Authorization: Bearer {{token}}
 
-### Додатково: limit не число, очікується 400
-GET {{baseUrl}}/materials?limit=abc
-
-### Додатково: невідомий query-параметр, очікується 400
-GET {{baseUrl}}/materials?foo=1
-
-### Додатково: неіснуючий запис, очікується 404 в уніфікованому форматі
-GET {{baseUrl}}/materials/99999
-
-### Додатково: часткове оновлення з некоректною ціною, очікується 400
-PATCH {{baseUrl}}/materials/1
-Content-Type: application/json
-
-{
-  "price": -5
-}
-
-### Додатково: коректне часткове оновлення, очікується 200
-PATCH {{baseUrl}}/materials/1
-Content-Type: application/json
-
-{
-  "price": 10.5
-}
-
-### Додатково: замовлення з некоректними даними, очікується 400
+### 12. Замовлення: productId беріть з відповіді GET /materials (201 Created)
 POST {{baseUrl}}/orders
 Content-Type: application/json
 
 {
-  "productId": "2",
-  "quantity": 0,
-  "customerEmail": "wrong"
+  "productId": "00000000-0000-0000-0000-000000000000",
+  "quantity": 2,
+  "customerEmail": "customer@example.com"
 }
