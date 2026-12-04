@@ -377,5 +377,4 @@ OpenAPI — це стандарт опису REST API у форматі JSON/YAM
 ## Примітки
 
 - Для навчального запуску використано `better-sqlite3` у режимі `:memory:`. Щоб перейти на PostgreSQL, достатньо змінити конфігурацію `TypeOrmModule.forRoot()` у `src/app.module.ts`; код сервісу й тести не змінюються, бо працюють через абстракцію `Repository<MaterialEntity>`.
-- Детальний звіт попередньої практичної роботи № 6 збережено у файлі [`README_PR6.md`](README_PR6.md).
 - Для запуску Jest в ESM-режимі використовується `node --experimental-vm-modules`; це вже враховано в npm-скриптах.
